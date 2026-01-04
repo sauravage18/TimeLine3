@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Timeline Vault</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <style>
+        :root {
+            --bg-dark: #3b3b5e;
+            --bg-input: #2a2a40;
+            --accent-green: #00c896;
+            --accent-blue: #5b36ff;
+            --accent-red: #d14a4a;
+            --gradient: linear-gradient(90deg, #5b36ff 0%, #d14a4a 100%);
+        }
+
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+        body {
+            background-color: var(--bg-dark);
+            color: white;
+            font-family: 'Segoe UI', Tahoma, sans-serif;
+            margin: 0;
+            padding: 10px;
+            display: flex;
+            justify-content: center;
+        }
+
+        #app { width: 100%; max-width: 900px; padding-bottom: 50px; }
+
+        /* Responsive Header */
+        header {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            margin-bottom: 20px;
+            padding-top: 10px;
+        }
+
+        @media (min-width: 600px) {
+            header { flex-direction: row; justify-content: space-between; align-items: center; }
+        }
+
+        h1 { margin: 0; font-size: 1.8rem; text-align: center; }
+        @media (min-width: 600px) { h1 { text-align: left; } }
+
+        .actions { 
+            display: flex; 
+            gap: 8px; 
+            flex-wrap: wrap; 
+            justify-content: center;
+        }
+
+        button {
+            border: none;
+            padding: 12px 18px;
+            border-radius: 8px;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            text-transform: uppercase;
+            font-size: 0.8em;
+            transition: 0.2s;
+            flex-grow: 1; /* Buttons grow to fill space on mobile */
+        }
+
+        @media (min-width: 600px) {
+            button { flex-grow: 0; }
+        }
+
+        button:hover { opacity: 0.9; transform: translateY(-1px); }
+        button:active { transform: scale(0.96); }
+
+        .btn-green { background: var(--accent-green); }
+        .btn-purple { background: var(--accent-blue); }
+        .btn-red { background: rgba(209, 74, 74, 0.2); border: 1px solid var(--accent-red); color: var(--accent-red); }
+        .btn-back { background: transparent; text-transform: none; font-size: 1.1em; padding: 10px; flex-grow: 0; }
+
+        .search-bar {
+            background: var(--bg-input);
+            border: 2px solid transparent;
+            width: 100%;
+            padding: 16px;
+            border-radius: 12px;
+            color: white;
+            margin-bottom: 20px;
+            outline: none;
+            font-size: 16px; /* Prevents iOS zoom on focus */
+        }
+
+        /* Timeline Cards */
+        .timeline-card {
+            background: var(--gradient);
+            border-radius: 15px;
+            padding: 20px;
+            margin-bottom: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+
+        .timeline-info h3 { margin: 0 0 5px 0; font-size: 1.2rem; word-break: break-word; }
+        .timeline-info span { opacity: 0.7; font-size: 0.85em; }
+
+        /* Item Cards */
+        .card {
+            background: var(--gradient);
+            border-radius: 20px;
+            overflow: hidden;
+            margin-bottom: 25px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        }
+
+        .image-container {
+            height: 200px;
+            background: rgba(0,0,0,0.2);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-style: italic;
+            cursor: pointer;
+            background-size: cover;
+            background-position: center;
+        }
+
+        @media (min-width: 600px) { .image-container { height: 300px; } }
+
+        .text-editor {
+            padding: 15px;
+            min-height: 100px;
+            background: rgba(0, 0, 0, 0.2);
+            outline: none;
+            margin: 12px;
+            border-radius: 12px;
+            line-height: 1.6;
+            font-size: 16px;
+        }
+
+        .card-footer {
+            padding: 0 12px 12px;
+            display: flex;
+            justify-content: flex-start;
+        }
+
+        .copy-btn {
+            background: rgba(255,255,255,0.2);
+            padding: 8px 20px;
+            font-size: 0.8em;
+            flex-grow: 0;
+        }
+
+        .add-below {
+            text-align: center;
+            padding: 25px;
+            opacity: 0.8;
+            cursor: pointer;
+            border: 2px dashed rgba(255,255,255,0.3);
+            border-radius: 15px;
+            margin: 20px 0;
+            font-weight: bold;
+            background: rgba(255,255,255,0.05);
+        }
+
+        /* Utils */
+        .locked { pointer-events: none !important; opacity: 0.9; }
+        .hidden { display: none !important; }
+        
+        /* Loading/Empty state */
+        .empty-msg { text-align: center; opacity: 0.5; padding: 40px; }
+    </style>
+</head>
+<body>
+
+<div id="app">
+    <div id="dashboardView">
+        <header>
+            <h1>Timeline Vault</h1>
+            <div class="actions">
+                <button class="btn-green" onclick="backupData('all')">Backup All</button>
+                <button class="btn-purple" onclick="document.getElementById('fileInputAll').click()">Restore All</button>
+                <input type="file" id="fileInputAll" hidden onchange="restoreData(event, 'all')" accept=".zip">
+            </div>
+        </header>
+        <input type="text" class="search-bar" id="search" placeholder="Search timelines..." oninput="renderDashboard()">
+        <div id="timelineList"></div>
+        <button class="btn-purple" style="width: 100%; padding: 18px; font-size: 1em; margin-top: 10px;" onclick="createTimeline()">+ Create New Timeline</button>
+    </div>
+
+    <div id="timelineView" class="hidden">
+        <header>
+            <div style="display: flex; align-items: center; justify-content: space-between; width: 100%;">
+                <button class="btn-back" onclick="showDashboard()">← Back</button>
+                <h2 id="viewingTitle" style="margin: 0; font-size: 1.4rem; flex-grow: 1; text-align: center; padding: 0 10px;">Timeline</h2>
+                <div style="width: 50px;"></div> </div>
+            <div class="actions">
+                <button class="btn-purple" id="lockBtn" onclick="toggleLock()">Lock Edit</button>
+                <button class="btn-green" onclick="backupData('single')">Backup</button>
+                <button class="btn-purple" onclick="document.getElementById('fileInputSingle').click()">Restore</button>
+                <input type="file" id="fileInputSingle" hidden onchange="restoreData(event, 'single')" accept=".zip">
+                <button class="btn-red" onclick="deleteCurrentTimeline()">Delete</button>
+            </div>
+        </header>
+        <div id="itemsContainer"></div>
+        <div class="add-below" id="addBtn" onclick="addItem()">+ ADD BELOW</div>
+    </div>
+</div>
+
+<script>
+    let db;
+    let currentTimelineId = null;
+    let isLocked = false;
+
+    // Database Init
+    const request = indexedDB.open("TimelineVaultDB", 1);
+    request.onupgradeneeded = e => {
+        db = e.target.result;
+        db.createObjectStore("timelines", { keyPath: "id", autoIncrement: true });
+        db.createObjectStore("items", { keyPath: "id", autoIncrement: true });
+    };
+    request.onsuccess = e => { db = e.target.result; renderDashboard(); };
+
+    function showDashboard() {
+        currentTimelineId = null;
+        document.getElementById('dashboardView').classList.remove('hidden');
+        document.getElementById('timelineView').classList.add('hidden');
+        window.scrollTo(0,0);
+        renderDashboard();
+    }
+
+    async function openTimeline(id) {
+        currentTimelineId = id;
+        isLocked = false;
+        document.getElementById('lockBtn').innerText = "Lock Edit";
+        document.getElementById('dashboardView').classList.add('hidden');
+        document.getElementById('timelineView').classList.remove('hidden');
+        window.scrollTo(0,0);
+        const timelines = await getAll('timelines');
+        const t = timelines.find(x => x.id === id);
+        document.getElementById('viewingTitle').innerText = t ? t.title : "Timeline";
+        renderItems();
+    }
+
+    async function createTimeline() {
+        const title = prompt("Timeline Name:");
+        if (!title) return;
+        const id = await addData('timelines', { title, date: new Date().toLocaleDateString() });
+        openTimeline(id);
+    }
+
+    async function renderDashboard() {
+        const list = document.getElementById('timelineList');
+        const search = document.getElementById('search').value.toLowerCase();
+        const data = await getAll('timelines');
+        const filtered = data.filter(t => t.title.toLowerCase().includes(search));
+        
+        if(filtered.length === 0) {
+            list.innerHTML = `<div class="empty-msg">No timelines found.</div>`;
+            return;
+        }
+
+        list.innerHTML = filtered.map(t => `
+            <div class="timeline-card" onclick="openTimeline(${t.id})">
+                <div class="timeline-info">
+                    <h3>${t.title}</h3>
+                    <span>Modified: ${t.date}</span>
+                </div>
+                <div style="font-size: 1.2em">→</div>
+            </div>`).join('');
+    }
+
+    async function renderItems() {
+        const container = document.getElementById('itemsContainer');
+        const allItems = await getAll('items');
+        const items = allItems.filter(i => i.timelineId === currentTimelineId);
+        
+        if(items.length === 0) {
+            container.innerHTML = `<div class="empty-msg">No items yet. Click "Add Below" to start.</div>`;
+            return;
+        }
+
+        container.innerHTML = items.map(item => `
+            <div class="card ${isLocked ? 'locked' : ''}">
+                <div class="image-container" style="background-image: url(${item.img || ''})" onclick="triggerImgUpload(${item.id})">
+                    ${item.img ? '' : 'Tap to add image'}
+                </div>
+                <div class="text-editor" contenteditable="${!isLocked}" onblur="updateItemText(${item.id}, this.innerText)">${item.text || ''}</div>
+                <div class="card-footer">
+                    <button class="copy-btn" onclick="copyCard(${item.id})">Copy Card</button>
+                </div>
+            </div>`).join('');
+    }
+
+    async function deleteCurrentTimeline() {
+        if(!confirm("Delete this timeline and all content?")) return;
+        
+        const allItems = await getAll('items');
+        const itemTx = db.transaction("items", "readwrite");
+        const itemStore = itemTx.objectStore("items");
+        allItems.filter(i => i.timelineId === currentTimelineId).forEach(i => itemStore.delete(i.id));
+
+        const timelineTx = db.transaction("timelines", "readwrite");
+        timelineTx.objectStore("timelines").delete(currentTimelineId);
+        
+        timelineTx.oncomplete = () => {
+            showDashboard();
+        };
+    }
+
+    async function copyCard(id) {
+        const allItems = await getAll('items');
+        const item = allItems.find(i => i.id === id);
+        if (item) {
+            await addData('items', { timelineId: currentTimelineId, text: item.text, img: item.img });
+            renderItems();
+        }
+    }
+
+    async function addItem() {
+        await addData('items', { timelineId: currentTimelineId, text: '', img: null });
+        renderItems();
+    }
+
+    function toggleLock() {
+        isLocked = !isLocked;
+        document.getElementById('lockBtn').innerText = isLocked ? "Unlock" : "Lock Edit";
+        document.getElementById('addBtn').classList.toggle('hidden', isLocked);
+        renderItems();
+    }
+
+    function addData(storeName, data) {
+        return new Promise(resolve => {
+            const tx = db.transaction(storeName, "readwrite");
+            const req = tx.objectStore(storeName).add(data);
+            req.onsuccess = () => resolve(req.result);
+        });
+    }
+
+    function getAll(storeName) {
+        return new Promise(resolve => {
+            const tx = db.transaction(storeName, "readonly");
+            tx.objectStore(storeName).getAll().onsuccess = e => resolve(e.target.result);
+        });
+    }
+
+    async function updateItemText(id, text) {
+        const tx = db.transaction("items", "readwrite");
+        const store = tx.objectStore("items");
+        store.get(id).onsuccess = e => {
+            const item = e.target.result;
+            if (item) { item.text = text; store.put(item); }
+        };
+    }
+
+    function triggerImgUpload(id) {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = 'image/*';
+        input.onchange = e => {
+            if(!e.target.files[0]) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+                const tx = db.transaction("items", "readwrite");
+                const store = tx.objectStore("items");
+                store.get(id).onsuccess = ev => {
+                    const item = ev.target.result;
+                    item.img = reader.result;
+                    store.put(item);
+                    renderItems();
+                };
+            };
+            reader.readAsDataURL(e.target.files[0]);
+        };
+        input.click();
+    }
+
+    async function backupData(type) {
+        const zip = new JSZip();
+        const timelines = await getAll('timelines');
+        const items = await getAll('items');
+        const data = type === 'all' ? { timelines, items } : 
+            { timelines: timelines.filter(t => t.id === currentTimelineId), items: items.filter(i => i.timelineId === currentTimelineId) };
+        zip.file("data.json", JSON.stringify(data));
+        const blob = await zip.generateAsync({type:"blob"});
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `timeline_${type}_${new Date().toISOString().slice(0,10)}.zip`;
+        a.click();
+    }
+
+    async function restoreData(event, type) {
+        if(!event.target.files[0]) return;
+        const zip = await JSZip.loadAsync(event.target.files[0]);
+        const jsonStr = await zip.file("data.json").async("string");
+        const data = JSON.parse(jsonStr);
+        
+        const tx = db.transaction(["timelines", "items"], "readwrite");
+        data.timelines.forEach(t => tx.objectStore("timelines").put(t));
+        
+        if (type === 'single') {
+            const allItems = await getAll('items');
+            allItems.filter(i => i.timelineId === currentTimelineId).forEach(i => tx.objectStore("items").delete(i.id));
+            data.items.forEach(i => { delete i.id; i.timelineId = currentTimelineId; tx.objectStore("items").add(i); });
+        } else {
+            data.items.forEach(i => tx.objectStore("items").put(i));
+        }
+        
+        tx.oncomplete = () => { 
+            alert("Restored Successfully!"); 
+            location.reload(); 
+        };
+    }
+</script>
+</body>
+</html>
